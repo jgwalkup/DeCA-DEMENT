@@ -44,6 +44,9 @@
 #   --mem        STR       Memory per task                 (default: 8G)
 #   --time       HH:MM:SS  Wall-clock limit per task       (default: 12:00:00)
 #   --max-array  INT       Max simultaneously running tasks (default: 64)
+#   --begin      TIME      Hold the array until TIME (sbatch --begin), e.g. now+30minutes,
+#                          now+2hours or 2026-12-01T08:00. Submit several --range batches with
+#                          staggered --begin times to spread task starts and output writes.
 #   --log-dir    DIR       Directory for SLURM log files   (default: logs/slurm)
 #   --mail-user  ADDRESS   Email address for SLURM notifications (default: none, no email)
 #   --mail-type  TYPES     Events to email about, e.g. END,FAIL or ALL (default: END,FAIL;
@@ -152,6 +155,7 @@ TASKS=""
 PYTHON_BIN=""
 EXCLUDE=""
 RANGE_END=""
+BEGIN=""
 
 # ── Argument parsing ──────────────────────────────────────────────────────────
 # We collect --static-temp and --static-psi as multi-value lists manually
@@ -182,6 +186,7 @@ while [[ $# -gt 0 ]]; do
         --mem)           MEM="$2";           shift 2; COLLECTING_TEMP=0; COLLECTING_PSI=0 ;;
         --time)          TIME="$2";          shift 2; COLLECTING_TEMP=0; COLLECTING_PSI=0 ;;
         --max-array)     MAX_ARRAY="$2";     shift 2; COLLECTING_TEMP=0; COLLECTING_PSI=0 ;;
+        --begin)         BEGIN="$2";         shift 2; COLLECTING_TEMP=0; COLLECTING_PSI=0 ;;
         --log-dir)       LOG_DIR="$2";       shift 2; COLLECTING_TEMP=0; COLLECTING_PSI=0 ;;
         --mail-user)     MAIL_USER="$2";     shift 2; COLLECTING_TEMP=0; COLLECTING_PSI=0 ;;
         --mail-type)     MAIL_TYPE="$2";     shift 2; COLLECTING_TEMP=0; COLLECTING_PSI=0 ;;
@@ -359,6 +364,11 @@ if [[ -n "${EXCLUDE}" ]]; then
     EXCLUDE_LINE="#SBATCH --exclude=${EXCLUDE}"
 fi
 
+BEGIN_LINE=""
+if [[ -n "${BEGIN}" ]]; then
+    BEGIN_LINE="#SBATCH --begin=${BEGIN}"
+fi
+
 MAIL_LINES=""
 if [[ -n "${MAIL_USER}" ]]; then
     MAIL_LINES="#SBATCH --mail-user=${MAIL_USER}
@@ -387,6 +397,7 @@ echo "  Log dir       : ${LOG_DIR}"
 if [[ -n "${ACCOUNT}" ]];   then echo "  Account       : ${ACCOUNT}"; fi
 if [[ -n "${MAIL_USER}" ]]; then echo "  Email         : ${MAIL_USER} (${MAIL_TYPE})"; fi
 if [[ -n "${EXCLUDE}" ]]; then echo "  Exclude nodes : ${EXCLUDE}"; fi
+if [[ -n "${BEGIN}" ]]; then echo "  Begin         : ${BEGIN}"; fi
 if [[ -n "${CLIMATE}" ]];   then echo "  Climate       : ${CLIMATE}"; fi
 if [[ -n "${SPINUP_CLIMATE}" ]]; then echo "  Spin-up clim. : ${SPINUP_CLIMATE}"; fi
 if [[ "${REUSE_SPINUP}" -eq 1 ]]; then echo "  Reuse spin-up : yes"; fi
@@ -411,6 +422,7 @@ JOB_SCRIPT=$(cat <<SLURM_SCRIPT
 ${ACCOUNT_LINE}
 ${MAIL_LINES}
 ${EXCLUDE_LINE}
+${BEGIN_LINE}
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=${CPUS}
