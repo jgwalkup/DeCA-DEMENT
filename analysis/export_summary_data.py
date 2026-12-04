@@ -900,14 +900,36 @@ def _stage_community(jobs: list[tuple[str, Path]], stage_dir: Path) -> tuple[lis
         real = rd.resolve()
         dst = root / real.parent.name / real.name
         shutil.copytree(real, dst)
+        _verify_copy(real, dst)
         info = branch_info(real)
         if info is not None:
             spin = (real / info["spinup_output"]).resolve()
             spin_dst = (dst / info["spinup_output"]).resolve()
             if not spin_dst.exists():
                 shutil.copytree(spin, spin_dst)
+                _verify_copy(spin, spin_dst)
         staged.append((label, dst))
     return staged, root
+
+
+def _verify_copy(src: Path, dst: Path) -> None:
+    """Raise OSError if dst does not hold every file of src at the same size.
+
+    A copy from a failing network file system can end early without an error;
+    reading a short copy gives partial tables (NaN or missing pulses) instead
+    of a failure.  The OSError fails the community, which is then retried."""
+    import errno
+
+    def _sizes(top: Path) -> dict:
+        return {str(p.relative_to(top)): p.stat().st_size
+                for p in top.rglob("*") if p.is_file()}
+    s, d = _sizes(src), _sizes(dst)
+    if s != d:
+        missing = sorted(set(s) - set(d))
+        short = sorted(k for k in set(s) & set(d) if s[k] != d[k])
+        raise OSError(errno.EIO, f"incomplete staged copy of {src} "
+                      f"({len(missing)} file(s) missing, {len(short)} of different size"
+                      + (f", e.g. {(missing + short)[0]}" if missing or short else "") + ")")
 
 
 def _compute_community(jobs: list[tuple[str, Path]],

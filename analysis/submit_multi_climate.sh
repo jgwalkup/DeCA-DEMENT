@@ -43,7 +43,7 @@
 #   --cpus       INT       CPUs per task                   (default: 1)
 #   --mem        STR       Memory per task                 (default: 8G)
 #   --time       HH:MM:SS  Wall-clock limit per task       (default: 12:00:00)
-#   --max-array  INT       Max simultaneously running tasks (default: 64)
+#   --max-array  INT       Max simultaneously running tasks (default: 64; 0 = no throttle)
 #   --begin      TIME      Hold the array until TIME (sbatch --begin), e.g. now+30minutes,
 #                          now+2hours or 2026-12-01T08:00. Submit several --range batches with
 #                          staggered --begin times to spread task starts and output writes.
@@ -288,6 +288,10 @@ else
     fi
     ARRAY_SPEC="${ARRAY_START}-${ARRAY_END}%${MAX_ARRAY}"
 fi
+# --max-array 0: no throttle (Slurm has no portable %0)
+if [[ "${MAX_ARRAY}" == "0" ]]; then
+    ARRAY_SPEC="${ARRAY_SPEC%\%*}"
+fi
 
 # ── Python interpreter for the tasks (no conda calls inside the jobs) ─────────
 if [[ -z "${PYTHON_BIN}" ]]; then
@@ -386,7 +390,11 @@ echo "  Project root  : ${PROJECT_ROOT}"
 echo "  Community dir : ${COMMUNITY_DIR}"
 echo "  Output dir    : ${OUTPUT_DIR}"
 echo "  Communities   : ${N_COMMUNITIES}"
-echo "  Array range   : ${ARRAY_SPEC}  (${MAX_ARRAY} concurrent max)"
+if [[ "${MAX_ARRAY}" == "0" ]]; then
+    echo "  Array range   : ${ARRAY_SPEC}  (no concurrency limit)"
+else
+    echo "  Array range   : ${ARRAY_SPEC}  (${MAX_ARRAY} concurrent max)"
+fi
 echo "  Partition     : ${PARTITION}"
 echo "  CPUs/task     : ${CPUS}"
 echo "  Mem/task      : ${MEM}"

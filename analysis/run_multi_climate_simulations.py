@@ -908,7 +908,17 @@ def run_branch(state, runtime, output_format, climate_path, branch_pulse,
         from branch_output import split_run_output, write_marker
         run_dir = output_path / outname
 
+        # The branch split trims tables in place and is not idempotent: a split
+        # that fails partway leaves some tables trimmed, and a plain retry then
+        # leaves those out of the marker (read_table no longer prepends their
+        # spin-up days) and trims the row table Kill a second time (emptied).
+        # So every retry first rewrites the whole folder from memory.
+        _attempt = [0]
+
         def _split_and_mark():
+            if _attempt[0] > 0:
+                export_output(Output_init, output_format, output_path, outname)
+            _attempt[0] += 1
             trimmed = split_run_output(run_dir, 'branch', branch_pulse * cycle)
             write_marker(run_dir, spinup_run_dir, branch_pulse * cycle,
                          pulse * cycle, trimmed)
